@@ -17,6 +17,8 @@
       --accent-green: #4ade80;
       --accent-gold: #e5c158;
       --nav-bg: #181a20;
+      --ios-blue: #007aff;
+      --ios-red: #ff3b30;
     }
 
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -73,19 +75,17 @@
     .center-dial .big-weight { font-size: 1.85rem; font-weight: 600; line-height: 1.1; }
     .center-dial .big-weight small { font-size: 0.85rem; font-weight: 400; color: var(--text-muted); }
 
-    /* LED Progress Segments inside Dial */
     .led-bar { display: flex; gap: 3px; margin-top: 10px; }
     .led { width: 8px; height: 11px; background: rgba(255,255,255,0.18); border-radius: 1px; }
     .led.active { background: var(--accent-green); box-shadow: 0 0 6px var(--accent-green); }
 
-    /* Progress & Time Bars */
     .bars-box { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
     .bar-row { display: grid; grid-template-columns: 65px 1fr 48px; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 0.85rem; }
     .bar-track { height: 5px; background: rgba(255,255,255,0.15); border-radius: 3px; overflow: hidden; }
     .bar-fill { height: 100%; background: #ffffff; width: 0%; transition: width 0.4s ease; }
     .bar-pct { text-align: right; color: var(--text-muted); font-size: 0.85rem; }
 
-    /* Current Statistics Section */
+    /* Current Statistics */
     .section-heading { text-align: center; color: var(--accent-gold); font-size: 1.05rem; font-weight: 500; margin: 22px 0 12px; }
     .stats-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; gap: 8px; }
     .stat-item .s-label { font-size: 0.78rem; color: var(--text-muted); margin-bottom: 4px; }
@@ -102,12 +102,12 @@
     }
     .bmi-status { color: var(--accent-gold); margin-left: 8px; font-weight: 500; }
 
-    /* Enter Weight Primary Button */
+    /* Primary Action Buttons */
+    .action-btn-row { display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; margin-top: 20px; }
     .btn-enter {
       width: 100%;
-      margin-top: 20px;
-      padding: 14px;
-      font-size: 1.15rem;
+      padding: 14px 10px;
+      font-size: 1.05rem;
       font-weight: 500;
       color: #fff;
       background: linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.10) 100%);
@@ -118,13 +118,7 @@
     }
     .btn-enter:active { transform: scale(0.99); }
 
-    /* Custom Measurements Summary Pills */
-    .measurements-strip {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-top: 14px;
-    }
+    .measurements-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
     .m-pill {
       background: rgba(0,0,0,0.2);
       border: 1px solid var(--border-subtle);
@@ -135,7 +129,7 @@
     .m-pill .m-name { font-size: 0.72rem; color: var(--text-muted); }
     .m-pill .m-num { font-size: 0.95rem; font-weight: 500; margin-top: 2px; }
 
-    /* Cards & Forms for Other Views */
+    /* Secondary Views */
     .panel-card {
       background: var(--card-bg);
       border: 1px solid var(--border-subtle);
@@ -143,8 +137,8 @@
       padding: 16px;
       margin-bottom: 14px;
     }
-    label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px; }
-    input, select {
+    .dark-label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px; }
+    .dark-input {
       width: 100%;
       padding: 10px 12px;
       margin-top: 4px;
@@ -174,27 +168,192 @@
     .action-link { color: #93c5fd; text-decoration: none; margin-right: 8px; cursor: pointer; }
     .action-del { color: #fca5a5; text-decoration: none; cursor: pointer; }
 
-    /* Modal Overlay for Entering Weight & Measurements */
-    .modal-backdrop {
+    /* ============================================================
+       MONITOR YOUR WEIGHT NATIVE ENTRY SHEETS (LIGHT IOS STYLE)
+       ============================================================ */
+    .ios-modal {
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.75);
-      backdrop-filter: blur(4px);
+      background: #f2f2f7;
+      color: #1c1c1e;
+      z-index: 200;
       display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      z-index: 100;
-    }
-    .modal-sheet {
-      background: #262932;
-      border-top: 1px solid var(--border-subtle);
-      border-radius: 20px 20px 0 0;
-      width: 100%;
+      flex-direction: column;
       max-width: 480px;
-      max-height: 90vh;
-      overflow-y: auto;
-      padding: 20px;
+      margin: 0 auto;
     }
+    .ios-navbar {
+      background: #ffffff;
+      border-bottom: 1px solid #d1d1d6;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 16px;
+    }
+    .ios-nav-btn {
+      background: none;
+      border: none;
+      color: var(--ios-blue);
+      font-size: 1.05rem;
+      cursor: pointer;
+      padding: 0;
+    }
+    .ios-nav-btn.bold { font-weight: 600; }
+    .ios-nav-title { font-weight: 600; font-size: 1.05rem; color: #000; }
+
+    .ios-group-header {
+      padding: 18px 16px 6px;
+      font-size: 0.78rem;
+      color: #6e6e73;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .ios-list {
+      background: #ffffff;
+      border-top: 1px solid #d1d1d6;
+      border-bottom: 1px solid #d1d1d6;
+    }
+    .ios-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 13px 16px;
+      border-bottom: 1px solid #e5e5ea;
+      font-size: 1rem;
+      background: #fff;
+    }
+    .ios-row:last-child { border-bottom: none; }
+    .ios-row.center { justify-content: center; }
+    .ios-row.selectable { cursor: pointer; }
+    .ios-row.selected .m-label,
+    .ios-row.selected .m-value { color: var(--ios-red); font-weight: 500; }
+    .m-value { color: var(--ios-blue); font-weight: 500; }
+
+    .ios-inline-date {
+      border: none;
+      background: transparent;
+      color: #3a3a3c;
+      font-size: 1rem;
+      text-align: center;
+      outline: none;
+    }
+    .ios-inline-notes {
+      border: none;
+      background: transparent;
+      color: #1c1c1e;
+      font-size: 1rem;
+      text-align: center;
+      width: 100%;
+      outline: none;
+    }
+    .ios-hint {
+      text-align: center;
+      font-size: 0.78rem;
+      color: #8e8e93;
+      margin-top: auto;
+      padding-bottom: 10px;
+    }
+
+    /* DUAL DRUM WHEEL PICKER (WEIGHT) */
+    .wheel-container {
+      background: #ffffff;
+      border-top: 1px solid #d1d1d6;
+      height: 220px;
+      position: relative;
+      display: flex;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+    }
+    .wheel-highlight {
+      position: absolute;
+      top: 50%;
+      left: 16px;
+      right: 16px;
+      height: 40px;
+      transform: translateY(-50%);
+      background: rgba(118, 118, 128, 0.12);
+      border-radius: 8px;
+      pointer-events: none;
+    }
+    .wheel-fade-top, .wheel-fade-bottom {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 75px;
+      pointer-events: none;
+      z-index: 2;
+    }
+        .wheel-fade-top { top: 0; background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 100%); }
+    .wheel-fade-bottom { bottom: 0; background: linear-gradient(0deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 100%); }
+    .wheel-col {
+      width: 85px;
+      height: 220px;
+      overflow-y: scroll;
+      scroll-snap-type: y mandatory;
+      scrollbar-width: none;
+      text-align: center;
+      padding: 90px 0;
+    }
+    .wheel-col::-webkit-scrollbar { display: none; }
+    .wheel-item {
+      height: 40px;
+      line-height: 40px;
+      font-size: 1.45rem;
+      color: #8e8e93;
+      scroll-snap-align: center;
+      transition: color 0.1s, font-weight 0.1s;
+    }
+    .wheel-item.active { color: #000000; font-weight: 600; font-size: 1.6rem; }
+
+    /* HORIZONTAL TAPE RULER (MEASUREMENTS) */
+    .ruler-wrapper {
+      background: #ffffff;
+      border-top: 1px solid #d1d1d6;
+      margin-top: auto;
+      position: relative;
+      height: 115px;
+      overflow: hidden;
+    }
+    .ruler-needle {
+      position: absolute;
+      top: 0;
+      bottom: 34px;
+      left: 50%;
+      width: 2px;
+      background: var(--ios-red);
+      transform: translateX(-50%);
+      z-index: 5;
+      pointer-events: none;
+    }
+    .ruler-scroller {
+      display: flex;
+      overflow-x: scroll;
+      scrollbar-width: none;
+      height: 100%;
+      align-items: flex-start;
+    }
+    .ruler-scroller::-webkit-scrollbar { display: none; }
+    .ruler-tick {
+      flex: 0 0 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+    }
+    .tick-line { width: 1px; background: #c7c7cc; height: 22px; }
+    .tick-line.half { height: 34px; background: #aeaeb2; }
+    .tick-line.major { height: 48px; background: #8e8e93; width: 1.5px; }
+    .tick-num {
+      margin-top: 12px;
+      font-size: 1.05rem;
+      color: #6e6e73;
+      position: absolute;
+      top: 52px;
+      transform: translateX(-50%);
+      left: 50%;
+    }
+    .tick-num.active { color: #000; font-weight: 600; }
 
     /* Bottom Navigation Bar */
     .bottom-nav {
@@ -233,7 +392,7 @@
       <span class="sync-badge" id="syncStatus">Ready</span>
     </div>
 
-    <!-- VIEW 1: CURRENT DETAILS (Main Dashboard) -->
+    <!-- VIEW 1: CURRENT DETAILS -->
     <section id="view-details">
       <h1 class="profile-name" id="displayUserName">My Profile</h1>
 
@@ -295,7 +454,7 @@
       </div>
 
       <div class="bmi-banner">
-        BMI: <strong id="statCurrentBmi">-</strong>
+        <span>BMI: <strong id="statCurrentBmi">-</strong></span>
         <span class="bmi-status" id="statBmiCategory">Set height in Settings</span>
       </div>
 
@@ -316,17 +475,20 @@
 
       <div class="measurements-strip" id="latestMeasurementsStrip"></div>
 
-      <button class="btn-enter" onclick="openEntryModal()">Enter Weight &amp; Measurements</button>
+      <div class="action-btn-row">
+        <button class="btn-enter" onclick="openWeightModal()">Enter Weight</button>
+        <button class="btn-enter" onclick="openMeasModal()">Measurements</button>
+      </div>
     </section>
 
     <!-- VIEW 2: GRAPH -->
     <section id="view-graph" class="hidden">
-      <div class="section-heading">Progress Graph</div>
+      <h2 class="profile-name">Progress Graph</h2>
       <div class="panel-card">
-        <label>Select Measurement Metric
-          <select id="chartMetricSelect" onchange="renderGraph()"></select>
+        <label class="dark-label">Select Measurement Metric
+          <select class="dark-input" id="chartMetricSelect" onchange="renderGraph()"></select>
         </label>
-        <div style="position: relative; height: 280px; width: 100%; margin-top: 12px;">
+        <div style="position: relative; height: 280px; margin-top: 12px;">
           <canvas id="trendChart"></canvas>
         </div>
       </div>
@@ -334,7 +496,7 @@
 
     <!-- VIEW 3: HISTORY -->
     <section id="view-history" class="hidden">
-      <div class="section-heading">Measurement History</div>
+      <h2 class="profile-name">Measurement History</h2>
       <div class="panel-card history-wrap">
         <table>
           <thead>
@@ -347,62 +509,97 @@
 
     <!-- VIEW 4: SETTINGS -->
     <section id="view-settings" class="hidden">
-      <div class="section-heading">Settings &amp; Profile</div>
+      <h2 class="profile-name">Settings &amp; Profile</h2>
 
       <div class="panel-card">
-        <strong style="display:block; margin-bottom:12px;">Personal Profile &amp; Goal</strong>
+        <div class="section-heading" style="margin-top:0;">Personal Profile &amp; Goal</div>
+        <label class="dark-label">Your Name
+          <input class="dark-input" type="text" id="profName" placeholder="e.g. Alex">
+        </label>
         <div class="form-grid-2">
-          <label>Your Name
-            <input type="text" id="profName" placeholder="My Profile">
+          <label class="dark-label">Height (cm)
+            <input class="dark-input" type="number" step="0.5" id="profHeight" placeholder="175">
           </label>
-          <label>Height (cm)
-            <input type="number" step="0.1" id="profHeight" placeholder="175">
+          <label class="dark-label">Target Weight
+            <input class="dark-input" type="number" step="0.1" id="profTargetWeight" placeholder="72.0">
           </label>
         </div>
-        <div class="form-grid-2">
-          <label>Target Weight
-            <input type="number" step="0.1" id="profTargetWeight" placeholder="70">
-          </label>
-          <label>Target Goal Date
-            <input type="date" id="profTargetDate">
-          </label>
-        </div>
-        <button class="btn-secondary" onclick="saveProfile()">Save Profile</button>
+        <label class="dark-label">Target Goal Date
+          <input class="dark-input" type="date" id="profTargetDate">
+        </label>
+        <button class="btn-enter" style="margin-top:8px; padding:10px;" onclick="saveProfile()">Save Profile</button>
       </div>
 
       <div class="panel-card">
-        <strong style="display:block; margin-bottom:12px;">Google Sheets Sync</strong>
-        <label>Apps Script Web App URL
-          <input type="password" id="apiUrlInput" placeholder="https://google.com...">
+        <div class="section-heading" style="margin-top:0;">Google Sheets Sync</div>
+        <label class="dark-label">Apps Script Web App URL
+          <input class="dark-input" type="password" id="apiUrlInput" placeholder="https://google.com...">
         </label>
         <button class="btn-secondary" onclick="saveApiAndSync()">Connect &amp; Sync Sheets</button>
       </div>
 
       <div class="panel-card">
-        <strong style="display:block; margin-bottom:12px;">Backup &amp; Recovery</strong>
+        <div class="section-heading" style="margin-top:0;">Backup &amp; Recovery</div>
         <button class="btn-secondary" onclick="exportCSV()">Download CSV Backup</button>
       </div>
     </section>
   </div>
 
-  <!-- ENTRY MODAL -->
-  <div id="entryModal" class="modal-backdrop hidden">
-    <div class="modal-sheet">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <strong id="modalTitle" style="font-size:1.1rem;">Enter Measurements</strong>
-        <button type="button" onclick="closeEntryModal()" style="background:none; border:none; color:#fff; font-size:1.3rem; cursor:pointer;">✕</button>
+  <!-- MODAL 1: ENTER WEIGHT (DRUM WHEEL PICKER) -->
+  <div id="weightModal" class="ios-modal hidden">
+    <div class="ios-navbar">
+      <button type="button" class="ios-nav-btn" onclick="closeWeightModal()">Cancel</button>
+      <span class="ios-nav-title" id="weightModalTitle">Enter Weight</span>
+      <button type="button" class="ios-nav-btn bold" onclick="saveWeightEntry()">Save</button>
+    </div>
+
+    <div class="ios-list" style="margin-top: 16px;">
+      <div class="ios-row center">
+        <span id="wheelLiveDisplay" style="font-size:1.1rem; font-weight:500;">75.0 kg</span>
       </div>
-      <form id="entryForm">
-        <input type="hidden" id="entryId">
-        <label>Date
-          <input type="date" id="entryDate" required>
-        </label>
-        <div id="dynamicFields" class="form-grid-2"></div>
-        <label>Notes
-          <input type="text" id="entryNotes" placeholder="Optional notes...">
-        </label>
-        <button type="submit" class="btn-enter" style="margin-top:10px;">Save Entry</button>
-      </form>
+      <div class="ios-row center">
+        <input type="date" id="weightDateInput" class="ios-inline-date">
+      </div>
+      <div class="ios-row center">
+        <input type="text" id="weightNotesInput" class="ios-inline-notes" placeholder="Add notes or comments...">
+      </div>
+    </div>
+
+    <div class="ios-hint">Click on date or Notes to modify the date or add comments</div>
+
+    <div class="wheel-container">
+      <div class="wheel-highlight"></div>
+      <div class="wheel-fade-top"></div>
+      <div class="wheel-col" id="wheelWhole"></div>
+      <div class="wheel-col" id="wheelDec"></div>
+      <div class="wheel-fade-bottom"></div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: BODY MEASUREMENTS (SLIDING RULER) -->
+  <div id="measModal" class="ios-modal hidden">
+    <div class="ios-navbar">
+      <button type="button" class="ios-nav-btn" onclick="closeMeasModal()">Cancel</button>
+      <span class="ios-nav-title" id="measModalTitle">Body Measurements</span>
+      <button type="button" class="ios-nav-btn bold" onclick="saveMeasEntry()">Save</button>
+    </div>
+
+    <div class="ios-group-header">DATE</div>
+    <div class="ios-list">
+      <div class="ios-row center">
+        <input type="date" id="measDateInput" class="ios-inline-date">
+      </div>
+      <div class="ios-row center">
+        <input type="text" id="measNotesInput" class="ios-inline-notes" placeholder="Add notes or comments...">
+      </div>
+    </div>
+
+    <div class="ios-group-header">BODY MEASUREMENTS</div>
+    <div class="ios-list" id="measListContainer" style="overflow-y:auto;"></div>
+
+    <div class="ruler-wrapper">
+      <div class="ruler-needle"></div>
+      <div class="ruler-scroller" id="rulerScroller"></div>
     </div>
   </div>
 
@@ -434,4 +631,4 @@
   </script>
 </body>
 </html>
-              
+

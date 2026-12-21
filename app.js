@@ -1,19 +1,39 @@
 let state = {
   logs: JSON.parse(localStorage.getItem('bt_logs') || '[]'),
-  config: JSON.parse(localStorage.getItem('bt_config') || '[{"Metric":"Weight","Unit":"kg"},{"Metric":"Waist","Unit":"cm"},{"Metric":"Hips","Unit":"cm"},{"Metric":"Chest","Unit":"cm"},{"Metric":"Arms","Unit":"cm"},{"Metric":"Thighs","Unit":"cm"}]'),
+  config: JSON.parse(localStorage.getItem('bt_config') || '[{"Metric":"Weight","Unit":"kg"},{"Metric":"Body fat","Unit":"%"},{"Metric":"Neck","Unit":"cm"},{"Metric":"Waist","Unit":"cm"},{"Metric":"Hips","Unit":"cm"},{"Metric":"Chest","Unit":"cm"},{"Metric":"Arms","Unit":"cm"},{"Metric":"Thighs","Unit":"cm"}]'),
   apiUrl: localStorage.getItem('bt_api_url') || '',
   profile: JSON.parse(localStorage.getItem('bt_profile') || '{"name":"My Profile","height":175,"targetWeight":70,"targetDate":""}')
 };
 
 let chartInstance = null;
+let editingId = null;
+
+// Wheel & Ruler State
+let wheelWholeVal = 75;
+let wheelDecVal = 0;
+let wheelBuilt = false;
+
+let measDraft = {};
+let activeMeasMetric = null;
+let isSyncingRuler = false;
 
 document.addEventListener('DOMContentLoaded', () => {
   loadProfileInputs();
+  buildWeightWheels();
   renderAll();
   if (state.apiUrl) {
     syncFromSheets();
   }
 });
+
+function getLocalToday() {
+  return new Date().toLocaleDateString('en-CA');
+}
+
+function getLatestMetricValue(metricName, fallback) {
+  const found = state.logs.find(l => l[metricName] !== '' && l[metricName] !== undefined && !isNaN(l[metricName]));
+  return found ? parseFloat(found[metricName]) : fallback;
+}
 
 function switchView(view) {
   ['details', 'graph', 'history', 'settings'].forEach(v => {
@@ -61,7 +81,7 @@ async function syncFromSheets() {
     const res = await fetch(state.apiUrl);
     const data = await res.json();
     if (data.config && data.config.length) state.config = data.config;
-    if (data.logs) state.logs = data.logs.sort((a, b) => b.Date.localeCompare(a.Date));
+    if (data.logs) state.logs = data.logs.sort((a, b) => String(b.Date).localeCompare(String(a.Date)));
     localStorage.setItem('bt_config', JSON.stringify(state.config));
     localStorage.setItem('bt_logs', JSON.stringify(state.logs));
     renderAll();
@@ -73,7 +93,16 @@ async function syncFromSheets() {
 
 function renderAll() {
   renderDashboard();
-  populateFormAndSelect();
+  const select = document.getElementById('chartMetricSelect');
+  const prev = select.value;
+  select.innerHTML = '';
+  state.config.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.Metric;
+    opt.textContent = `${c.Metric} (${c.Unit})`;
+    select.appendChild(opt);
+  });
+  if (prev) select.value = prev;
 }
 
 function calcBMI(weightKg, heightCm) {
@@ -96,10 +125,9 @@ function renderDashboard() {
   const weightConf = state.config.find(c => c.Metric.toLowerCase() === 'weight') || { Metric: 'Weight', Unit: 'kg' };
   const unit = weightConf.Unit;
 
-  // Chronological weight entries
   const weightLogs = [...state.logs]
     .filter(l => l[weightConf.Metric] !== '' && l[weightConf.Metric] !== undefined && !isNaN(l[weightConf.Metric]))
-    .sort((a, b) => a.Date.localeCompare(b.Date));
+    .sort((a, b) => String(a.Date).localeCompare(String(b.Date)));
 
   const targetW = state.profile.targetWeight;
   const heightCm = state.profile.height;
@@ -111,7 +139,7 @@ function renderDashboard() {
 
   if (weightLogs.length === 0) {
     document.getElementById('statStartWeight').textContent = '-';
-    document.getElementById('statCurrentWeight').innerHTML = `- <small>${unit}</small>`;
+    document.getElementById('statCurrentWeight').textContent = `- ${unit}`;
     document.getElementById('statLost').textContent = '-';
     document.getElementById('statRemaining').textContent = '-';
     renderMeasurementStrip();
@@ -128,20 +156,19 @@ function renderDashboard() {
   document.getElementById('statStartBmi').textContent = startBmi ? `BMI: ${startBmi}` : 'BMI: -';
   document.getElementById('statStartDate').textContent = startEntry.Date;
 
-  document.getElementById('statCurrentWeight').innerHTML = `${currW.toFixed(1)} <small>${unit}</small>`;
+  document.getElementById('statCurrentWeight').textContent = `${currW.toFixed(1)} ${unit}`;
   const currBmi = calcBMI(currW, heightCm);
   document.getElementById('statCurrentBmi').textContent = currBmi || '-';
   document.getElementById('statBmiCategory').textContent = getBmiCategory(currBmi);
 
-  // Lost / Gained & Remaining
   const diff = startW - currW;
   document.getElementById('labelChange').textContent = diff >= 0 ? 'You lost' : 'You gained';
-  document.getElementById('statLost').innerHTML = `${Math.abs(diff).toFixed(1)} <small>${unit}</small>`;
+  document.getElementById('statLost').textContent = `${Math.abs(diff).toFixed(1)} ${unit}`;
 
   let progressPct = 0;
   if (targetW && startW !== targetW) {
     const remaining = Math.abs(currW - targetW);
-    document.getElementById('statRemaining').innerHTML = `${remaining.toFixed(1)} <small>${unit}</small>`;
+    document.getElementById('statRemaining').textContent = `${remaining.toFixed(1)} ${unit}`;
     progressPct = Math.max(0, Math.min(100, ((startW - currW) / (startW - targetW)) * 100));
   } else {
     document.getElementById('statRemaining').textContent = '-';
@@ -150,13 +177,11 @@ function renderDashboard() {
   document.getElementById('progressPct').textContent = `${progressPct.toFixed(1)}%`;
   document.getElementById('progressBarFill').style.width = `${progressPct}%`;
 
-  // Light up 1 to 6 LEDs based on progress
   const activeLeds = Math.round((progressPct / 100) * 6);
   document.querySelectorAll('#ledBar .led').forEach((led, idx) => {
     led.classList.toggle('active', idx < activeLeds);
   });
 
-  // Time Bar Calculation
   let timePct = 0;
   if (state.profile.targetDate && state.profile.targetDate > startEntry.Date) {
     const tStart = new Date(startEntry.Date).getTime();
@@ -167,24 +192,22 @@ function renderDashboard() {
   document.getElementById('timePct').textContent = `${timePct.toFixed(1)}%`;
   document.getElementById('timeBarFill').style.width = `${timePct}%`;
 
-  // Daily & Weekly Average Loss
   const daysElapsed = Math.max(1, (new Date(latestEntry.Date) - new Date(startEntry.Date)) / 86400000);
   const dailyLoss = diff / daysElapsed;
   const weeklyLoss = dailyLoss * 7;
-  document.getElementById('statDailyLoss').innerHTML = `${dailyLoss.toFixed(2)} <small>${unit}</small>`;
-  document.getElementById('statWeeklyLoss').innerHTML = `${weeklyLoss.toFixed(2)} <small>${unit}</small>`;
+  document.getElementById('statDailyLoss').textContent = `${dailyLoss.toFixed(2)} ${unit}`;
+  document.getElementById('statWeeklyLoss').textContent = `${weeklyLoss.toFixed(2)} ${unit}`;
 
-  // 7-Day & 30-Day Moving Averages
   const now = new Date();
   const calcRolling = (days) => {
-    const cutoff = new Date(now.getTime() - days * 86400000).toISOString().split('T')[0];
+    const cutoff = new Date(now.getTime() - days * 86400000).toLocaleDateString('en-CA');
     const sub = weightLogs.filter(l => l.Date >= cutoff);
     if (!sub.length) return '-';
     const avg = sub.reduce((s, r) => s + Number(r[weightConf.Metric]), 0) / sub.length;
-    return `${avg.toFixed(1)} <small>${unit}</small>`;
+    return `${avg.toFixed(1)} ${unit}`;
   };
-  document.getElementById('statAvg7').innerHTML = calcRolling(7);
-  document.getElementById('statAvg30').innerHTML = calcRolling(30);
+  document.getElementById('statAvg7').textContent = calcRolling(7);
+  document.getElementById('statAvg30').textContent = calcRolling(30);
 
   renderMeasurementStrip();
 }
@@ -192,79 +215,292 @@ function renderDashboard() {
 function renderMeasurementStrip() {
   const otherMetrics = state.config.filter(c => c.Metric.toLowerCase() !== 'weight');
   const strip = document.getElementById('latestMeasurementsStrip');
-  strip.innerHTML = otherMetrics.map(m => {
+  strip.innerHTML = '';
+
+  otherMetrics.forEach(m => {
     const latestWithVal = state.logs.find(l => l[m.Metric] !== '' && l[m.Metric] !== undefined);
     const val = latestWithVal ? `${latestWithVal[m.Metric]} ${m.Unit}` : '-';
-    return `<div class="m-pill"><div class="m-name">${m.Metric}</div><div class="m-num">${val}</div></div>`;
-  }).join('');
+
+    const pill = document.createElement('div');
+    pill.className = 'm-pill';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'm-name';
+    nameEl.textContent = m.Metric;
+
+    const numEl = document.createElement('div');
+    numEl.className = 'm-num';
+    numEl.textContent = val;
+
+    pill.appendChild(nameEl);
+    pill.appendChild(numEl);
+    strip.appendChild(pill);
+  });
 }
 
-function populateFormAndSelect() {
-  const fieldsDiv = document.getElementById('dynamicFields');
-  fieldsDiv.innerHTML = state.config.map(c => `
-    <label>${c.Metric} (${c.Unit})
-      <input type="number" step="0.1" id="field_${c.Metric}">
-    </label>
-  `).join('');
+/* ============================================================
+   1. DRUM-ROLL WHEEL PICKER (ENTER WEIGHT)
+   ============================================================ */
+function buildWeightWheels() {
+  if (wheelBuilt) return;
+  const wholeCol = document.getElementById('wheelWhole');
+  const decCol = document.getElementById('wheelDec');
 
-  const select = document.getElementById('chartMetricSelect');
-  const prev = select.value;
-  select.innerHTML = state.config.map(c => `<option value="${c.Metric}">${c.Metric} (${c.Unit})</option>`).join('');
-  if (prev) select.value = prev;
-}
-
-function openEntryModal(editId = null) {
-  document.getElementById('entryForm').reset();
-  if (editId) {
-    const entry = state.logs.find(l => l.ID === editId);
-    if (!entry) return;
-    document.getElementById('modalTitle').textContent = `Edit Entry (${entry.Date})`;
-    document.getElementById('entryId').value = entry.ID;
-    document.getElementById('entryDate').value = entry.Date;
-    document.getElementById('entryNotes').value = entry.Notes || '';
-    state.config.forEach(c => {
-      document.getElementById(`field_${c.Metric}`).value = entry[c.Metric] ?? '';
-    });
-  } else {
-    document.getElementById('modalTitle').textContent = 'Enter Weight & Measurements';
-    document.getElementById('entryId').value = '';
-    document.getElementById('entryDate').valueAsDate = new Date();
+  wholeCol.innerHTML = '';
+  for (let w = 30; w <= 300; w++) {
+    const div = document.createElement('div');
+    div.className = 'wheel-item';
+    div.dataset.val = w;
+    div.textContent = w;
+    wholeCol.appendChild(div);
   }
-  document.getElementById('entryModal').classList.remove('hidden');
-}
 
-function closeEntryModal() {
-  document.getElementById('entryModal').classList.add('hidden');
-}
+  decCol.innerHTML = '';
+  for (let d = 0; d <= 9; d++) {
+    const div = document.createElement('div');
+    div.className = 'wheel-item';
+    div.dataset.val = d;
+    div.textContent = d;
+    decCol.appendChild(div);
+  }
 
-document.getElementById('entryForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const editId = document.getElementById('entryId').value;
-  const isUpdate = Boolean(editId);
+  const updateWheelHighlight = () => {
+    const wIdx = Math.round(wholeCol.scrollTop / 40);
+    const dIdx = Math.round(decCol.scrollTop / 40);
+    wheelWholeVal = Math.min(300, Math.max(30, 30 + wIdx));
+    wheelDecVal = Math.min(9, Math.max(0, dIdx));
 
-  const payload = {
-    action: isUpdate ? 'update' : 'create',
-    ID: isUpdate ? editId : 'id_' + Date.now(),
-    Date: document.getElementById('entryDate').value,
-    Notes: document.getElementById('entryNotes').value
+    wholeCol.querySelectorAll('.wheel-item').forEach((el, i) => el.classList.toggle('active', i === wIdx));
+    decCol.querySelectorAll('.wheel-item').forEach((el, i) => el.classList.toggle('active', i === dIdx));
+
+    const weightConf = state.config.find(c => c.Metric.toLowerCase() === 'weight') || { Unit: 'kg' };
+    document.getElementById('wheelLiveDisplay').textContent = `${wheelWholeVal}.${wheelDecVal} ${weightConf.Unit}`;
   };
 
-  state.config.forEach(c => {
-    const val = document.getElementById(`field_${c.Metric}`).value;
-    payload[c.Metric] = val !== '' ? parseFloat(val) : '';
-  });
+  wholeCol.addEventListener('scroll', updateWheelHighlight, { passive: true });
+  decCol.addEventListener('scroll', updateWheelHighlight, { passive: true });
+  wheelBuilt = true;
+}
 
-  if (isUpdate) {
-    const idx = state.logs.findIndex(l => l.ID === editId);
+function setWheelPosition(val) {
+  const whole = Math.floor(val);
+  const dec = Math.round((val - whole) * 10);
+  const wholeCol = document.getElementById('wheelWhole');
+  const decCol = document.getElementById('wheelDec');
+
+  wholeCol.scrollTop = (whole - 30) * 40;
+  decCol.scrollTop = dec * 40;
+  wheelWholeVal = whole;
+  wheelDecVal = dec;
+
+  const weightConf = state.config.find(c => c.Metric.toLowerCase() === 'weight') || { Unit: 'kg' };
+  document.getElementById('wheelLiveDisplay').textContent = `${whole}.${dec} ${weightConf.Unit}`;
+}
+
+function openWeightModal(editEntry = null) {
+  document.getElementById('weightModal').classList.remove('hidden');
+  const weightConf = state.config.find(c => c.Metric.toLowerCase() === 'weight') || { Metric: 'Weight', Unit: 'kg' };
+
+  if (editEntry) {
+    editingId = editEntry.ID;
+    document.getElementById('weightModalTitle').textContent = 'Edit Weight';
+    document.getElementById('weightDateInput').value = editEntry.Date || getLocalToday();
+    document.getElementById('weightNotesInput').value = editEntry.Notes || '';
+    const wVal = parseFloat(editEntry[weightConf.Metric]) || getLatestMetricValue(weightConf.Metric, 75.0);
+    setTimeout(() => setWheelPosition(wVal), 20);
+  } else {
+    editingId = null;
+    document.getElementById('weightModalTitle').textContent = 'Enter Weight';
+    document.getElementById('weightDateInput').value = getLocalToday();
+    document.getElementById('weightNotesInput').value = '';
+    const prevWeight = getLatestMetricValue(weightConf.Metric, 75.0);
+    setTimeout(() => setWheelPosition(prevWeight), 20);
+  }
+}
+
+function closeWeightModal() {
+  document.getElementById('weightModal').classList.add('hidden');
+}
+
+async function saveWeightEntry() {
+  const weightConf = state.config.find(c => c.Metric.toLowerCase() === 'weight') || { Metric: 'Weight' };
+  const finalWeight = parseFloat(`${wheelWholeVal}.${wheelDecVal}`);
+  const dateVal = document.getElementById('weightDateInput').value || getLocalToday();
+  const notesVal = document.getElementById('weightNotesInput').value;
+
+  const existing = editingId ? state.logs.find(l => l.ID === editingId) : null;
+  const payload = {
+    ...(existing || {}),
+    action: editingId ? 'update' : 'create',
+    ID: editingId || 'id_' + Date.now(),
+    Date: dateVal,
+    Notes: notesVal,
+    [weightConf.Metric]: finalWeight
+  };
+
+  closeWeightModal();
+  await commitPayload(payload);
+}
+
+/* ============================================================
+   2. SLIDING TAPE RULER (BODY MEASUREMENTS)
+   ============================================================ */
+function openMeasModal(editEntry = null) {
+  document.getElementById('measModal').classList.remove('hidden');
+  const measConfigs = state.config.filter(c => c.Metric.toLowerCase() !== 'weight');
+  measDraft = {};
+
+  if (editEntry) {
+    editingId = editEntry.ID;
+    document.getElementById('measModalTitle').textContent = 'Edit Measurements';
+    document.getElementById('measDateInput').value = editEntry.Date || getLocalToday();
+    document.getElementById('measNotesInput').value = editEntry.Notes || '';
+    measConfigs.forEach(c => {
+      measDraft[c.Metric] = editEntry[c.Metric] !== '' && editEntry[c.Metric] !== undefined
+        ? parseFloat(editEntry[c.Metric])
+        : getLatestMetricValue(c.Metric, 80.0);
+    });
+  } else {
+    editingId = null;
+    document.getElementById('measModalTitle').textContent = 'Body Measurements';
+    document.getElementById('measDateInput').value = getLocalToday();
+    document.getElementById('measNotesInput').value = '';
+    measConfigs.forEach(c => {
+      measDraft[c.Metric] = getLatestMetricValue(c.Metric, 80.0);
+    });
+  }
+
+  activeMeasMetric = measConfigs.length ? measConfigs[0].Metric : null;
+  renderMeasRows();
+  if (activeMeasMetric) {
+    setTimeout(() => buildAndScrollRuler(measDraft[activeMeasMetric]), 20);
+  }
+}
+
+function closeMeasModal() {
+  document.getElementById('measModal').classList.add('hidden');
+}
+
+function renderMeasRows() {
+  const measConfigs = state.config.filter(c => c.Metric.toLowerCase() !== 'weight');
+  const container = document.getElementById('measListContainer');
+  container.innerHTML = '';
+
+  measConfigs.forEach(c => {
+    const isSel = c.Metric === activeMeasMetric;
+    const val = measDraft[c.Metric];
+
+    const row = document.createElement('div');
+    row.className = `ios-row selectable${isSel ? ' selected' : ''}`;
+    row.onclick = () => selectMeasMetric(c.Metric);
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'm-label';
+    labelSpan.textContent = c.Metric;
+
+    const valSpan = document.createElement('span');
+    valSpan.className = 'm-value';
+    valSpan.id = `mval_${c.Metric}`;
+    valSpan.textContent = `${val.toFixed(1)} ${c.Unit}`;
+
+    row.appendChild(labelSpan);
+    row.appendChild(valSpan);
+    container.appendChild(row);
+  });
+}
+
+function selectMeasMetric(metricName) {
+  activeMeasMetric = metricName;
+  renderMeasRows();
+  buildAndScrollRuler(measDraft[metricName]);
+}
+
+function buildAndScrollRuler(currentVal) {
+  const scroller = document.getElementById('rulerScroller');
+  const minVal = 5;
+  const maxVal = 220;
+  const padPx = scroller.clientWidth / 2 || 180;
+
+  scroller.innerHTML = '';
+
+  const leftPad = document.createElement('div');
+  leftPad.style.flex = `0 0 ${padPx}px`;
+  scroller.appendChild(leftPad);
+
+  const totalTicks = (maxVal - minVal) * 10;
+  for (let i = 0; i <= totalTicks; i++) {
+    const isMajor = i % 10 === 0;
+    const isHalf = i % 5 === 0 && !isMajor;
+
+    const tick = document.createElement('div');
+    tick.className = 'ruler-tick';
+
+    const line = document.createElement('div');
+    line.className = `tick-line${isMajor ? ' major' : (isHalf ? ' half' : '')}`;
+    tick.appendChild(line);
+
+    if (isMajor) {
+      const numLabel = document.createElement('span');
+      numLabel.className = 'tick-num';
+      numLabel.textContent = minVal + i / 10;
+      tick.appendChild(numLabel);
+    }
+
+    scroller.appendChild(tick);
+  }
+
+  const rightPad = document.createElement('div');
+  rightPad.style.flex = `0 0 ${padPx}px`;
+  scroller.appendChild(rightPad);
+
+  isSyncingRuler = true;
+  scroller.scrollLeft = Math.round((currentVal - minVal) * 10) * 10;
+  setTimeout(() => { isSyncingRuler = false; }, 50);
+
+  scroller.onscroll = () => {
+    if (isSyncingRuler || !activeMeasMetric) return;
+    const tickIdx = Math.round(scroller.scrollLeft / 10);
+    const val = Math.min(maxVal, Math.max(minVal, minVal + tickIdx / 10));
+    measDraft[activeMeasMetric] = val;
+
+    const conf = state.config.find(c => c.Metric === activeMeasMetric) || { Unit: '' };
+    const valEl = document.getElementById(`mval_${activeMeasMetric}`);
+    if (valEl) valEl.textContent = `${val.toFixed(1)} ${conf.Unit}`;
+  };
+}
+
+async function saveMeasEntry() {
+  const dateVal = document.getElementById('measDateInput').value || getLocalToday();
+  const notesVal = document.getElementById('measNotesInput').value;
+  const existing = editingId ? state.logs.find(l => l.ID === editingId) : null;
+
+  const payload = {
+    ...(existing || {}),
+    action: editingId ? 'update' : 'create',
+    ID: editingId || 'id_' + Date.now(),
+    Date: dateVal,
+    Notes: notesVal,
+    ...measDraft
+  };
+
+  closeMeasModal();
+  await commitPayload(payload);
+}
+
+/* ============================================================
+   SHARED SAVE / EDIT / DELETE / CHART / EXPORT
+   ============================================================ */
+async function commitPayload(payload) {
+  if (payload.action === 'update') {
+    const idx = state.logs.findIndex(l => l.ID === payload.ID);
     if (idx > -1) state.logs[idx] = payload;
   } else {
     state.logs.unshift(payload);
   }
 
-  state.logs.sort((a, b) => b.Date.localeCompare(a.Date));
+  state.logs.sort((a, b) => String(b.Date).localeCompare(String(a.Date)));
   localStorage.setItem('bt_logs', JSON.stringify(state.logs));
 
-  closeEntryModal();
   renderAll();
   renderHistory();
   setStatus('Saving...');
@@ -279,7 +515,18 @@ document.getElementById('entryForm').addEventListener('submit', async (e) => {
   } else {
     setStatus('Saved Locally');
   }
-});
+}
+
+function editFromHistory(id) {
+  const entry = state.logs.find(l => l.ID === id);
+  if (!entry) return;
+  const weightConf = state.config.find(c => c.Metric.toLowerCase() === 'weight') || { Metric: 'Weight' };
+  if (entry[weightConf.Metric] !== '' && entry[weightConf.Metric] !== undefined) {
+    openWeightModal(entry);
+  } else {
+    openMeasModal(entry);
+  }
+}
 
 async function deleteEntry(id) {
   if (!confirm('Delete this entry?')) return;
@@ -300,19 +547,51 @@ async function deleteEntry(id) {
 
 function renderHistory() {
   const metrics = state.config.map(c => c.Metric);
-  document.getElementById('historyHead').innerHTML =
-    `<th>Date</th>` + metrics.map(m => `<th>${m}</th>`).join('') + `<th>Actions</th>`;
+  const headRow = document.getElementById('historyHead');
+  const bodyEl = document.getElementById('historyBody');
 
-  document.getElementById('historyBody').innerHTML = state.logs.map(row => `
-    <tr>
-      <td>${row.Date}</td>
-      ${metrics.map(m => `<td>${row[m] !== '' && row[m] !== undefined ? row[m] : '-'}</td>`).join('')}
-      <td>
-        <a class="action-link" onclick="openEntryModal('${row.ID}')">Edit</a>
-        <a class="action-del" onclick="deleteEntry('${row.ID}')">Del</a>
-      </td>
-    </tr>
-  `).join('');
+  headRow.innerHTML = '';
+  bodyEl.innerHTML = '';
+
+  const headers = ['Date', ...metrics, 'Actions'];
+  headers.forEach(title => {
+    const th = document.createElement('th');
+    th.textContent = title;
+    headRow.appendChild(th);
+  });
+
+  state.logs.forEach(row => {
+    const tr = document.createElement('tr');
+
+    const dateTd = document.createElement('td');
+    dateTd.textContent = row.Date || '-';
+    tr.appendChild(dateTd);
+
+    metrics.forEach(m => {
+      const td = document.createElement('td');
+      const val = row[m];
+      td.textContent = (val !== '' && val !== undefined) ? val : '-';
+      tr.appendChild(td);
+    });
+
+    const actionTd = document.createElement('td');
+
+    const editLink = document.createElement('a');
+    editLink.className = 'action-link';
+    editLink.textContent = 'Edit';
+    editLink.onclick = () => editFromHistory(row.ID);
+
+    const delLink = document.createElement('a');
+    delLink.className = 'action-del';
+    delLink.textContent = 'Del';
+    delLink.onclick = () => deleteEntry(row.ID);
+
+    actionTd.appendChild(editLink);
+    actionTd.appendChild(delLink);
+    tr.appendChild(actionTd);
+
+    bodyEl.appendChild(tr);
+  });
 }
 
 function renderGraph() {
@@ -320,7 +599,7 @@ function renderGraph() {
   const conf = state.config.find(c => c.Metric === metric) || { Unit: '' };
   const validLogs = [...state.logs]
     .filter(l => l[metric] !== '' && l[metric] !== undefined && !isNaN(l[metric]))
-    .sort((a, b) => a.Date.localeCompare(b.Date));
+    .sort((a, b) => String(a.Date).localeCompare(String(b.Date)));
 
   const ctx = document.getElementById('trendChart').getContext('2d');
   if (chartInstance) chartInstance.destroy();
@@ -362,6 +641,6 @@ function exportCSV() {
   const blob = new Blob([csv], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `monitor-your-weight-${new Date().toISOString().split('T')[0]}.csv`;
+  a.download = `monitor-your-weight-${getLocalToday()}.csv`;
   a.click();
 }

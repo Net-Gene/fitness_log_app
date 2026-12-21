@@ -1,15 +1,17 @@
 {
-  "name": "Body & Weight Tracker",
-  "short_name": "BodyTracker",
+  "name": "Monitor Your Weight",
+  "short_name": "WeightTracker",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#13171f",
-  "theme_color": "#13171f",
+  "background_color": "#2b2f38",
+  "theme_color": "#1e2229",
   "icons": [
     {
-      "src": "https://flaticon.com",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232b2f38'/%3E%3Ccircle cx='256' cy='256' r='160' fill='none' stroke='%234ade80' stroke-width='28'/%3E%3Cpath d='M256 256 L330 175' stroke='%23ffffff' stroke-width='24' stroke-linecap='round'/%3E%3Ccircle cx='256' cy='256' r='22' fill='%23e5c158'/%3E%3C/svg%3E",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }
