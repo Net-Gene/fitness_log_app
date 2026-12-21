@@ -1,3 +1,7 @@
+const chartScript = document.createElement('script');
+chartScript.src = 'https://cloudflare.com';
+document.head.appendChild(chartScript);
+
 let state = {
   logs: JSON.parse(localStorage.getItem('bt_logs') || '[]'),
   config: JSON.parse(localStorage.getItem('bt_config') || '[{"Metric":"Weight","Unit":"kg"},{"Metric":"Body fat","Unit":"%"},{"Metric":"Neck","Unit":"cm"},{"Metric":"Waist","Unit":"cm"},{"Metric":"Hips","Unit":"cm"},{"Metric":"Chest","Unit":"cm"},{"Metric":"Arms","Unit":"cm"},{"Metric":"Forearms","Unit":"cm"},{"Metric":"Thighs","Unit":"cm"}]'),
