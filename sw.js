@@ -1,4 +1,4 @@
-const CACHE_NAME = 'myw-tracker-v3';
+const CACHE_NAME = 'myw-tracker-e079e88';
 const ASSETS = ['./', './index.html', './app.js', './manifest.json'];
 
 self.addEventListener('install', e => {
