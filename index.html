@@ -29,6 +29,9 @@
       padding-bottom: 85px;
       -webkit-font-smoothing: antialiased;
     }
+    .range-pill { flex: 1; padding: 6px 0; border-radius: 8px; border: 1px solid var(--border-subtle); background: rgba(0,0,0,0.25); color: var(--text-muted); font-size: 0.82rem; font-weight: 500; cursor: pointer; }
+    .range-pill.active { background: var(--accent-gold); color: #181a20; border-color: var(--accent-gold); font-weight: 600; }
+
 
     .app-container { max-width: 480px; margin: 0 auto; padding: 16px; }
     .hidden { display: none !important; }
@@ -481,17 +484,27 @@
     </section>
 
     <!-- VIEW 2: GRAPH -->
-    <section id="view-graph" class="hidden">
+        <section id="view-graph" class="hidden">
       <h2 class="profile-name">Progress Graph</h2>
       <div class="panel-card">
-        <label class="dark-label">Select Measurement Metric
-          <select class="dark-input" id="chartMetricSelect" onchange="renderGraph()"></select>
-        </label>
-        <div style="position: relative; height: 280px; margin-top: 12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+          <select class="dark-input" id="chartMetricSelect" onchange="renderGraph()" style="margin-top:0;"></select>
+        </div>
+
+        <div id="graphRangePills" style="display:flex; gap:6px; margin-bottom:14px;">
+          <button type="button" class="range-pill" data-days="30" onclick="setGraphRange(30)">1M</button>
+          <button type="button" class="range-pill" data-days="90" onclick="setGraphRange(90)">3M</button>
+          <button type="button" class="range-pill" data-days="180" onclick="setGraphRange(180)">6M</button>
+          <button type="button" class="range-pill" data-days="365" onclick="setGraphRange(365)">1Y</button>
+          <button type="button" class="range-pill active" data-days="0" onclick="setGraphRange(0)">All</button>
+        </div>
+
+        <div style="position: relative; height: 300px; width: 100%;">
           <canvas id="trendChart"></canvas>
         </div>
       </div>
     </section>
+
 
     <!-- VIEW 3: HISTORY -->
     <section id="view-history" class="hidden">

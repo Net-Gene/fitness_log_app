@@ -1,6 +1,12 @@
 const chartScript = document.createElement('script');
-chartScript.src = ['https://jsdelivr.net', 'npm', 'chart.js@4.4.4', 'dist', 'chart.umd.min.js'].join('/');
+chartScript.src = 'https://' + 'cdn.' + 'jsdelivr.net/npm/chart.js';
+chartScript.onload = () => {
+  if (!document.getElementById('view-graph').classList.contains('hidden')) {
+    renderGraph();
+  }
+};
 document.head.appendChild(chartScript);
+
 
 
 let state = {
@@ -681,44 +687,110 @@ function renderHistory() {
   });
 }
 
+let graphRangeDays = 0;
+
+function setGraphRange(days) {
+  graphRangeDays = days;
+  document.querySelectorAll('#graphRangePills .range-pill').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.dataset.days) === days);
+  });
+  renderGraph();
+}
+
+function formatShortDate(isoStr, includeYear) {
+  const parts = cleanDateStr(isoStr).split('-');
+  if (parts.length !== 3) return isoStr;
+  return includeYear ? `${parts[2]}.${parts[1]}.${parts[0].slice(2)}` : `${parts[2]}.${parts[1]}`;
+}
+
 function renderGraph() {
-  if (typeof Chart === 'undefined') {
-    alert('Chart library not loaded. Check internet connection or Chart.js script tag.');
-    return;
-  }
+  if (typeof Chart === 'undefined') return;
 
   const metricSelect = document.getElementById('chartMetricSelect');
   const metric = metricSelect.value || (state.config[0] && state.config[0].Metric) || 'Weight';
   const conf = state.config.find(c => c.Metric === metric) || { Unit: '' };
 
-  const validLogs = [...state.logs]
+  let validLogs = [...state.logs]
     .filter(l => !isNaN(toNum(l[metric])))
     .sort((a, b) => cleanDateStr(a.Date).localeCompare(cleanDateStr(b.Date)));
+
+  // Filter by selected timeframe (1M, 3M, 6M, 1Y, or All)
+  if (graphRangeDays > 0 && validLogs.length > 0) {
+    const latestDate = new Date(cleanDateStr(validLogs[validLogs.length - 1].Date));
+    const cutoff = new Date(latestDate.getTime() - graphRangeDays * 86400000).toLocaleDateString('en-CA');
+    validLogs = validLogs.filter(l => cleanDateStr(l.Date) >= cutoff);
+  }
+
+  const values = validLogs.map(l => toNum(l[metric]));
+  const rawDates = validLogs.map(l => cleanDateStr(l.Date));
+
+  // Show dots only when zoomed into a small number of points (<= 35); otherwise hide dots until tapped
+  const showPoints = validLogs.length <= 35;
+  const spansMultipleYears = rawDates.length > 1 && rawDates[0].slice(0, 4) !== rawDates[rawDates.length - 1].slice(0, 4);
 
   const ctx = document.getElementById('trendChart').getContext('2d');
   if (chartInstance) chartInstance.destroy();
 
+  // Subtle vertical gradient fill
+  const gradient = ctx.createLinearGradient(0, 0, 0, 280);
+  gradient.addColorStop(0, 'rgba(229, 193, 88, 0.28)');
+  gradient.addColorStop(1, 'rgba(229, 193, 88, 0.0)');
+
   chartInstance = new Chart(ctx, {
     type: 'line',
     data: {
-      labels: validLogs.map(l => cleanDateStr(l.Date)),
+      labels: rawDates.map(d => formatShortDate(d, spansMultipleYears)),
       datasets: [{
         label: `${metric} (${conf.Unit})`,
-        data: validLogs.map(l => toNum(l[metric])),
+        data: values,
         borderColor: '#e5c158',
-        backgroundColor: 'rgba(229, 193, 88, 0.18)',
+        borderWidth: 2,
+        backgroundColor: gradient,
+        pointRadius: showPoints ? 3 : 0,
+        pointHoverRadius: 5,
+        pointHitRadius: 14,
         pointBackgroundColor: '#ffffff',
-        tension: 0.25,
+        tension: 0.3,
         fill: true
       }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: '#ffffff' } } },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(24, 26, 32, 0.92)',
+          titleColor: '#e5c158',
+          bodyColor: '#ffffff',
+          padding: 10,
+          cornerRadius: 8,
+          callbacks: {
+            title: (items) => rawDates[items[0].dataIndex] || '',
+            label: (item) => ` ${item.parsed.y} ${conf.Unit}`
+          }
+        }
+      },
       scales: {
-        x: { ticks: { color: 'rgba(255,255,255,0.7)' }, grid: { color: 'rgba(255,255,255,0.08)' } },
-        y: { ticks: { color: 'rgba(255,255,255,0.7)' }, grid: { color: 'rgba(255,255,255,0.08)' } }
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: 'rgba(255,255,255,0.6)',
+            maxTicksLimit: 7,
+            maxRotation: 0,
+            font: { size: 11 }
+          }
+        },
+        y: {
+          border: { display: false },
+          grid: { color: 'rgba(255,255,255,0.07)' },
+          ticks: {
+            color: 'rgba(255,255,255,0.65)',
+            maxTicksLimit: 6,
+            font: { size: 11 }
+          }
+        }
       }
     }
   });
