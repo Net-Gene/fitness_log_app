@@ -688,14 +688,102 @@ function renderHistory() {
 }
 
 let graphRangeDays = 0;
+let graphOffset = 0; // 0 = latest period, 1 = 1 period back, etc.
 
 function setGraphRange(days) {
   graphRangeDays = days;
+  graphOffset = 0; // Reset to most recent window when switching timeframe
   document.querySelectorAll('#graphRangePills .range-pill').forEach(btn => {
     btn.classList.toggle('active', Number(btn.dataset.days) === days);
   });
   renderGraph();
 }
+
+function shiftGraphWindow(delta) {
+  if (graphRangeDays === 0) return;
+  // delta = -1 goes back in time (increases offset); delta = +1 goes forward (decreases offset)
+  graphOffset = Math.max(0, graphOffset - delta);
+  renderGraph();
+}
+
+// Optional: support physical Left/Right arrow keys when viewing the Graph tab
+document.addEventListener('keydown', (e) => {
+  if (document.getElementById('view-graph').classList.contains('hidden')) return;
+  if (e.key === 'ArrowLeft') shiftGraphWindow(-1);
+  if (e.key === 'ArrowRight') shiftGraphWindow(1);
+});
+
+function formatRangeTitle(startIso, endIso) {
+  const s = startIso.split('-');
+  const e = endIso.split('-');
+  if (s.length !== 3 || e.length !== 3) return `${startIso} – ${endIso}`;
+  return `${s[2]}.${s[1]}.${s[0].slice(2)} – ${e[2]}.${e[1]}.${e[0].slice(2)}`;
+}
+
+
+function getWeekBucket(isoStr) {
+  const d = new Date(isoStr + 'T12:00:00');
+  const day = d.getDay() || 7; // Make Monday = 1, Sunday = 7
+  d.setDate(d.getDate() - day + 1); // Snap to Monday of that week
+  const mondayIso = d.toLocaleDateString('en-CA');
+  const parts = mondayIso.split('-');
+  return {
+    key: mondayIso,
+    label: `${parts[2]}.${parts[1]}`,
+    tooltipTitle: `Week of ${mondayIso}`
+  };
+}
+
+function getMonthBucket(isoStr) {
+  const parts = isoStr.split('-');
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const mIdx = Math.max(0, Math.min(11, parseInt(parts[1], 10) - 1));
+  const yrShort = parts[0].slice(2);
+  return {
+    key: `${parts[0]}-${parts[1]}`,
+    label: `${monthNames[mIdx]} '${yrShort}`,
+    tooltipTitle: `${monthNames[mIdx]} ${parts[0]}`
+  };
+}
+
+function aggregateLogs(logs, metric, mode) {
+  if (mode === 'daily') {
+    return logs.map(l => {
+      const d = cleanDateStr(l.Date);
+      const parts = d.split('-');
+      return {
+        label: parts.length === 3 ? `${parts[2]}.${parts[1]}` : d,
+        tooltipTitle: d,
+        value: toNum(l[metric]),
+        count: 1
+      };
+    });
+  }
+
+  const buckets = new Map();
+  logs.forEach(l => {
+    const d = cleanDateStr(l.Date);
+    const val = toNum(l[metric]);
+    if (isNaN(val)) return;
+
+    const info = mode === 'weekly' ? getWeekBucket(d) : getMonthBucket(d);
+    if (!buckets.has(info.key)) {
+      buckets.set(info.key, { label: info.label, tooltipTitle: info.tooltipTitle, sum: 0, count: 0 });
+    }
+    const b = buckets.get(info.key);
+    b.sum += val;
+    b.count += 1;
+  });
+
+  return Array.from(buckets.values()).map(b => ({
+    label: b.label,
+    tooltipTitle: b.tooltipTitle,
+    value: Number((b.sum / b.count).toFixed(2)),
+    count: b.count
+  }));
+}
+
+
 
 function formatShortDate(isoStr, includeYear) {
   const parts = cleanDateStr(isoStr).split('-');
@@ -710,28 +798,54 @@ function renderGraph() {
   const metric = metricSelect.value || (state.config[0] && state.config[0].Metric) || 'Weight';
   const conf = state.config.find(c => c.Metric === metric) || { Unit: '' };
 
-  let validLogs = [...state.logs]
+  const allMetricLogs = [...state.logs]
     .filter(l => !isNaN(toNum(l[metric])))
     .sort((a, b) => cleanDateStr(a.Date).localeCompare(cleanDateStr(b.Date)));
 
-  // Filter by selected timeframe (1M, 3M, 6M, 1Y, or All)
-  if (graphRangeDays > 0 && validLogs.length > 0) {
-    const latestDate = new Date(cleanDateStr(validLogs[validLogs.length - 1].Date));
-    const cutoff = new Date(latestDate.getTime() - graphRangeDays * 86400000).toLocaleDateString('en-CA');
-    validLogs = validLogs.filter(l => cleanDateStr(l.Date) >= cutoff);
+  let validLogs = allMetricLogs;
+  const navRow = document.getElementById('graphNavRow');
+  const windowLabel = document.getElementById('graphWindowLabel');
+  const prevBtn = document.getElementById('graphPrevBtn');
+  const nextBtn = document.getElementById('graphNextBtn');
+
+  if (graphRangeDays === 0 || allMetricLogs.length === 0) {
+    if (navRow) navRow.classList.add('hidden');
+  } else {
+    if (navRow) navRow.classList.remove('hidden');
+
+    const latestMs = new Date(cleanDateStr(allMetricLogs[allMetricLogs.length - 1].Date) + 'T12:00:00').getTime();
+    const earliestIso = cleanDateStr(allMetricLogs[0].Date);
+    const windowMs = graphRangeDays * 86400000;
+
+    // Clamp offset so user can't scroll past their very first recorded entry
+    const maxOffset = Math.max(0, Math.floor((latestMs - new Date(earliestIso + 'T12:00:00').getTime()) / windowMs));
+    if (graphOffset > maxOffset) graphOffset = maxOffset;
+
+    const endMs = latestMs - graphOffset * windowMs;
+    const startMs = endMs - windowMs;
+
+    const startIso = new Date(startMs).toLocaleDateString('en-CA');
+    const endIso = new Date(endMs).toLocaleDateString('en-CA');
+
+    validLogs = allMetricLogs.filter(l => {
+      const d = cleanDateStr(l.Date);
+      return d >= startIso && d <= endIso;
+    });
+
+    if (windowLabel) windowLabel.textContent = formatRangeTitle(startIso, endIso);
+    if (prevBtn) prevBtn.style.opacity = graphOffset >= maxOffset ? '0.25' : '1';
+    if (nextBtn) nextBtn.style.opacity = graphOffset <= 0 ? '0.25' : '1';
   }
 
-  const values = validLogs.map(l => toNum(l[metric]));
-  const rawDates = validLogs.map(l => cleanDateStr(l.Date));
+  let mode = 'monthly';
+  if (graphRangeDays === 7) mode = 'daily';
+  else if (graphRangeDays === 30 || graphRangeDays === 90) mode = 'weekly';
 
-  // Show dots only when zoomed into a small number of points (<= 35); otherwise hide dots until tapped
-  const showPoints = validLogs.length <= 35;
-  const spansMultipleYears = rawDates.length > 1 && rawDates[0].slice(0, 4) !== rawDates[rawDates.length - 1].slice(0, 4);
+  const points = aggregateLogs(validLogs, metric, mode);
 
   const ctx = document.getElementById('trendChart').getContext('2d');
   if (chartInstance) chartInstance.destroy();
 
-  // Subtle vertical gradient fill
   const gradient = ctx.createLinearGradient(0, 0, 0, 280);
   gradient.addColorStop(0, 'rgba(229, 193, 88, 0.28)');
   gradient.addColorStop(1, 'rgba(229, 193, 88, 0.0)');
@@ -739,17 +853,18 @@ function renderGraph() {
   chartInstance = new Chart(ctx, {
     type: 'line',
     data: {
-      labels: rawDates.map(d => formatShortDate(d, spansMultipleYears)),
+      labels: points.map(p => p.label),
       datasets: [{
         label: `${metric} (${conf.Unit})`,
-        data: values,
+        data: points.map(p => p.value),
         borderColor: '#e5c158',
-        borderWidth: 2,
+        borderWidth: 2.2,
         backgroundColor: gradient,
-        pointRadius: showPoints ? 3 : 0,
+        pointRadius: points.length <= 24 ? 3.5 : 2,
         pointHoverRadius: 5,
         pointHitRadius: 14,
         pointBackgroundColor: '#ffffff',
+        pointBorderColor: '#e5c158',
         tension: 0.3,
         fill: true
       }]
@@ -761,14 +876,18 @@ function renderGraph() {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: 'rgba(24, 26, 32, 0.92)',
+          backgroundColor: 'rgba(24, 26, 32, 0.94)',
           titleColor: '#e5c158',
           bodyColor: '#ffffff',
           padding: 10,
           cornerRadius: 8,
           callbacks: {
-            title: (items) => rawDates[items[0].dataIndex] || '',
-            label: (item) => ` ${item.parsed.y} ${conf.Unit}`
+            title: (items) => points[items[0].dataIndex]?.tooltipTitle || '',
+            label: (item) => {
+              const pt = points[item.dataIndex];
+              const suffix = pt && pt.count > 1 ? ` (avg of ${pt.count})` : '';
+              return ` ${item.parsed.y} ${conf.Unit}${suffix}`;
+            }
           }
         }
       },
@@ -776,7 +895,7 @@ function renderGraph() {
         x: {
           grid: { display: false },
           ticks: {
-            color: 'rgba(255,255,255,0.6)',
+            color: 'rgba(255,255,255,0.65)',
             maxTicksLimit: 7,
             maxRotation: 0,
             font: { size: 11 }
@@ -795,6 +914,7 @@ function renderGraph() {
     }
   });
 }
+
 
 
 function exportCSV() {

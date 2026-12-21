@@ -484,20 +484,28 @@
     </section>
 
     <!-- VIEW 2: GRAPH -->
-        <section id="view-graph" class="hidden">
+    <section id="view-graph" class="hidden">
       <h2 class="profile-name">Progress Graph</h2>
       <div class="panel-card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
           <select class="dark-input" id="chartMetricSelect" onchange="renderGraph()" style="margin-top:0;"></select>
         </div>
 
-        <div id="graphRangePills" style="display:flex; gap:6px; margin-bottom:14px;">
+        <div id="graphRangePills" style="display:flex; gap:5px; margin-bottom:14px;">
+          <button type="button" class="range-pill" data-days="7" onclick="setGraphRange(7)">1W</button>
           <button type="button" class="range-pill" data-days="30" onclick="setGraphRange(30)">1M</button>
           <button type="button" class="range-pill" data-days="90" onclick="setGraphRange(90)">3M</button>
           <button type="button" class="range-pill" data-days="180" onclick="setGraphRange(180)">6M</button>
           <button type="button" class="range-pill" data-days="365" onclick="setGraphRange(365)">1Y</button>
           <button type="button" class="range-pill active" data-days="0" onclick="setGraphRange(0)">All</button>
         </div>
+        
+        <div id="graphNavRow" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; background:rgba(0,0,0,0.22); border-radius:8px; padding:4px 8px;">
+          <button type="button" id="graphPrevBtn" onclick="shiftGraphWindow(-1)" style="background:none; border:none; color:#fff; font-size:1.35rem; padding:2px 12px; cursor:pointer;">‹</button>
+          <span id="graphWindowLabel" style="font-size:0.85rem; color:var(--accent-gold); font-weight:500;">All Time</span>
+          <button type="button" id="graphNextBtn" onclick="shiftGraphWindow(1)" style="background:none; border:none; color:#fff; font-size:1.35rem; padding:2px 12px; cursor:pointer;">›</button>
+        </div>
+
 
         <div style="position: relative; height: 300px; width: 100%;">
           <canvas id="trendChart"></canvas>
