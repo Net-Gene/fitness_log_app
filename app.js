@@ -129,13 +129,13 @@ function renderDashboard() {
   const unit = weightConf.Unit;
 
   const weightLogs = [...state.logs]
-    .filter(l => l[weightConf.Metric] !== '' && l[weightConf.Metric] !== undefined && !isNaN(l[weightConf.Metric]))
-    .sort((a, b) => String(a.Date).localeCompare(String(b.Date)));
+    .filter(l => !isNaN(toNum(l[weightConf.Metric])))
+    .sort((a, b) => cleanDateStr(a.Date).localeCompare(cleanDateStr(b.Date)));
 
-  const targetW = state.profile.targetWeight;
-  const heightCm = state.profile.height;
+  const targetW = toNum(state.profile.targetWeight);
+  const heightCm = toNum(state.profile.height);
 
-  document.getElementById('statTargetWeight').textContent = targetW ? `${targetW.toFixed(1)} ${unit}` : '-';
+  document.getElementById('statTargetWeight').textContent = !isNaN(targetW) && targetW > 0 ? `${targetW.toFixed(1)} ${unit}` : '-';
   const targetBmi = calcBMI(targetW, heightCm);
   document.getElementById('statTargetBmi').textContent = targetBmi ? `BMI: ${targetBmi}` : 'BMI: -';
   document.getElementById('statTargetDate').textContent = state.profile.targetDate || 'No date';
@@ -151,13 +151,13 @@ function renderDashboard() {
 
   const startEntry = weightLogs[0];
   const latestEntry = weightLogs[weightLogs.length - 1];
-  const startW = Number(startEntry[weightConf.Metric]);
-  const currW = Number(latestEntry[weightConf.Metric]);
+  const startW = toNum(startEntry[weightConf.Metric]);
+  const currW = toNum(latestEntry[weightConf.Metric]);
 
   document.getElementById('statStartWeight').textContent = `${startW.toFixed(1)} ${unit}`;
   const startBmi = calcBMI(startW, heightCm);
   document.getElementById('statStartBmi').textContent = startBmi ? `BMI: ${startBmi}` : 'BMI: -';
-  document.getElementById('statStartDate').textContent = startEntry.Date;
+  document.getElementById('statStartDate').textContent = cleanDateStr(startEntry.Date);
 
   document.getElementById('statCurrentWeight').textContent = `${currW.toFixed(1)} ${unit}`;
   const currBmi = calcBMI(currW, heightCm);
@@ -169,7 +169,7 @@ function renderDashboard() {
   document.getElementById('statLost').textContent = `${Math.abs(diff).toFixed(1)} ${unit}`;
 
   let progressPct = 0;
-  if (targetW && startW !== targetW) {
+  if (!isNaN(targetW) && targetW > 0 && startW !== targetW) {
     const remaining = Math.abs(currW - targetW);
     document.getElementById('statRemaining').textContent = `${remaining.toFixed(1)} ${unit}`;
     progressPct = Math.max(0, Math.min(100, ((startW - currW) / (startW - targetW)) * 100));
@@ -180,14 +180,16 @@ function renderDashboard() {
   document.getElementById('progressPct').textContent = `${progressPct.toFixed(1)}%`;
   document.getElementById('progressBarFill').style.width = `${progressPct}%`;
 
-  const activeLeds = Math.round((progressPct / 100) * 6);
+  // Light up 1 to 6 green LED blocks inside the Current dial
+  const activeLeds = progressPct > 0 ? Math.max(1, Math.round((progressPct / 100) * 6)) : 0;
   document.querySelectorAll('#ledBar .led').forEach((led, idx) => {
     led.classList.toggle('active', idx < activeLeds);
   });
 
   let timePct = 0;
-  if (state.profile.targetDate && state.profile.targetDate > startEntry.Date) {
-    const tStart = new Date(startEntry.Date).getTime();
+  const startDateClean = cleanDateStr(startEntry.Date);
+  if (state.profile.targetDate && state.profile.targetDate > startDateClean) {
+    const tStart = new Date(startDateClean).getTime();
     const tEnd = new Date(state.profile.targetDate).getTime();
     const tNow = Date.now();
     timePct = Math.max(0, Math.min(100, ((tNow - tStart) / (tEnd - tStart)) * 100));
@@ -195,7 +197,7 @@ function renderDashboard() {
   document.getElementById('timePct').textContent = `${timePct.toFixed(1)}%`;
   document.getElementById('timeBarFill').style.width = `${timePct}%`;
 
-  const daysElapsed = Math.max(1, (new Date(latestEntry.Date) - new Date(startEntry.Date)) / 86400000);
+  const daysElapsed = Math.max(1, (new Date(cleanDateStr(latestEntry.Date)) - new Date(startDateClean)) / 86400000);
   const dailyLoss = diff / daysElapsed;
   const weeklyLoss = dailyLoss * 7;
   document.getElementById('statDailyLoss').textContent = `${dailyLoss.toFixed(2)} ${unit}`;
@@ -204,9 +206,9 @@ function renderDashboard() {
   const now = new Date();
   const calcRolling = (days) => {
     const cutoff = new Date(now.getTime() - days * 86400000).toLocaleDateString('en-CA');
-    const sub = weightLogs.filter(l => l.Date >= cutoff);
+    const sub = weightLogs.filter(l => cleanDateStr(l.Date) >= cutoff);
     if (!sub.length) return '-';
-    const avg = sub.reduce((s, r) => s + Number(r[weightConf.Metric]), 0) / sub.length;
+    const avg = sub.reduce((s, r) => s + toNum(r[weightConf.Metric]), 0) / sub.length;
     return `${avg.toFixed(1)} ${unit}`;
   };
   document.getElementById('statAvg7').textContent = calcRolling(7);
@@ -214,6 +216,8 @@ function renderDashboard() {
 
   renderMeasurementStrip();
 }
+
+
 
 function renderMeasurementStrip() {
   const otherMetrics = state.config.filter(c => c.Metric.toLowerCase() !== 'weight');
@@ -497,6 +501,11 @@ function cleanDateStr(d) {
   if (!d) return '';
   return String(d).trim().slice(0, 10);
 }
+function toNum(val) {
+  if (val === '' || val === null || val === undefined) return NaN;
+  if (typeof val === 'number') return val;
+  return parseFloat(String(val).replace(',', '.'));
+}
 
 async function commitPayload(payload) {
   const targetDate = cleanDateStr(payload.Date);
@@ -662,11 +671,18 @@ function renderHistory() {
 }
 
 function renderGraph() {
-  const metric = document.getElementById('chartMetricSelect').value;
+  if (typeof Chart === 'undefined') {
+    alert('Chart library not loaded. Check internet connection or Chart.js script tag.');
+    return;
+  }
+
+  const metricSelect = document.getElementById('chartMetricSelect');
+  const metric = metricSelect.value || (state.config[0] && state.config[0].Metric) || 'Weight';
   const conf = state.config.find(c => c.Metric === metric) || { Unit: '' };
+
   const validLogs = [...state.logs]
-    .filter(l => l[metric] !== '' && l[metric] !== undefined && !isNaN(l[metric]))
-    .sort((a, b) => String(a.Date).localeCompare(String(b.Date)));
+    .filter(l => !isNaN(toNum(l[metric])))
+    .sort((a, b) => cleanDateStr(a.Date).localeCompare(cleanDateStr(b.Date)));
 
   const ctx = document.getElementById('trendChart').getContext('2d');
   if (chartInstance) chartInstance.destroy();
@@ -674,10 +690,10 @@ function renderGraph() {
   chartInstance = new Chart(ctx, {
     type: 'line',
     data: {
-      labels: validLogs.map(l => l.Date),
+      labels: validLogs.map(l => cleanDateStr(l.Date)),
       datasets: [{
         label: `${metric} (${conf.Unit})`,
-        data: validLogs.map(l => l[metric]),
+        data: validLogs.map(l => toNum(l[metric])),
         borderColor: '#e5c158',
         backgroundColor: 'rgba(229, 193, 88, 0.18)',
         pointBackgroundColor: '#ffffff',
@@ -696,6 +712,7 @@ function renderGraph() {
     }
   });
 }
+
 
 function exportCSV() {
   if (!state.logs.length) return alert('No data to export');
