@@ -491,12 +491,32 @@ async function saveMeasEntry() {
    SHARED SAVE / EDIT / DELETE / CHART / EXPORT
    ============================================================ */
 async function commitPayload(payload) {
-  if (payload.action === 'update') {
-    const idx = state.logs.findIndex(l => l.ID === payload.ID);
-    if (idx > -1) state.logs[idx] = payload;
-  } else {
-    state.logs.unshift(payload);
-  }
+  const sameDateRows = state.logs.filter(l => l.Date === payload.Date || l.ID === payload.ID);
+  let mergedEntry = {};
+
+  // Merge non-empty fields from existing same-date entries
+  sameDateRows.forEach(row => {
+    Object.keys(row).forEach(k => {
+      if (row[k] !== '' && row[k] !== undefined && row[k] !== null) {
+        mergedEntry[k] = row[k];
+      }
+    });
+  });
+
+  // Overlay new incoming fields
+  Object.keys(payload).forEach(k => {
+    if (payload[k] !== '' && payload[k] !== undefined && payload[k] !== null) {
+      mergedEntry[k] = payload[k];
+    }
+  });
+
+  // Keep a single consistent ID for the merged row
+  mergedEntry.ID = sameDateRows.length ? sameDateRows[0].ID : payload.ID;
+  mergedEntry.action = sameDateRows.length ? 'update' : 'create';
+
+  // Remove all residue rows for that date and insert the single merged entry
+  state.logs = state.logs.filter(l => l.Date !== payload.Date && l.ID !== payload.ID);
+  state.logs.unshift(mergedEntry);
 
   state.logs.sort((a, b) => String(b.Date).localeCompare(String(a.Date)));
   localStorage.setItem('bt_logs', JSON.stringify(state.logs));
@@ -507,7 +527,7 @@ async function commitPayload(payload) {
 
   if (state.apiUrl) {
     try {
-      await fetch(state.apiUrl, { method: 'POST', body: JSON.stringify(payload) });
+      await fetch(state.apiUrl, { method: 'POST', body: JSON.stringify(mergedEntry) });
       setStatus('Synced ✓');
     } catch (err) {
       setStatus('Saved Locally');
@@ -516,6 +536,7 @@ async function commitPayload(payload) {
     setStatus('Saved Locally');
   }
 }
+
 
 function editFromHistory(id) {
   const entry = state.logs.find(l => l.ID === id);
