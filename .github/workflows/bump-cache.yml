@@ -1,0 +1,28 @@
+name: Auto-Update Service Worker Cache
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  update-cache-name:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Update CACHE_NAME in sw.js
+        run: |
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          sed -i "s/const CACHE_NAME = .*/const CACHE_NAME = 'myw-tracker-${SHORT_SHA}';/" sw.js
+
+      - name: Commit updated sw.js
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add sw.js
+          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: bump cache to myw-tracker-$(git rev-parse --short HEAD) [skip ci]" && git push)
