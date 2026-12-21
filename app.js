@@ -493,35 +493,43 @@ async function saveMeasEntry() {
 /* ============================================================
    SHARED SAVE / EDIT / DELETE / CHART / EXPORT
    ============================================================ */
+function cleanDateStr(d) {
+  if (!d) return '';
+  return String(d).trim().slice(0, 10);
+}
+
 async function commitPayload(payload) {
-  const sameDateRows = state.logs.filter(l => l.Date === payload.Date || l.ID === payload.ID);
+  const targetDate = cleanDateStr(payload.Date);
+  payload.Date = targetDate;
+
+  const sameDateRows = state.logs.filter(l => cleanDateStr(l.Date) === targetDate || (payload.ID && l.ID === payload.ID));
   let mergedEntry = {};
 
-  // Merge non-empty fields from existing same-date entries
+  // 1. Keep all existing non-empty values from that date (e.g. Weight or Measurements)
   sameDateRows.forEach(row => {
     Object.keys(row).forEach(k => {
       if (row[k] !== '' && row[k] !== undefined && row[k] !== null) {
-        mergedEntry[k] = row[k];
+        mergedEntry[k] = k === 'Date' ? cleanDateStr(row[k]) : row[k];
       }
     });
   });
 
-  // Overlay new incoming fields
+  // 2. Overlay the new incoming values
   Object.keys(payload).forEach(k => {
     if (payload[k] !== '' && payload[k] !== undefined && payload[k] !== null) {
-      mergedEntry[k] = payload[k];
+      mergedEntry[k] = k === 'Date' ? targetDate : payload[k];
     }
   });
 
-  // Keep a single consistent ID for the merged row
-  mergedEntry.ID = sameDateRows.length ? sameDateRows[0].ID : payload.ID;
+  // 3. Reuse the first existing ID for that date so Sheets updates the exact same row
+  mergedEntry.ID = sameDateRows.length ? sameDateRows[0].ID : (payload.ID || 'id_' + Date.now());
   mergedEntry.action = sameDateRows.length ? 'update' : 'create';
 
-  // Remove all residue rows for that date and insert the single merged entry
-  state.logs = state.logs.filter(l => l.Date !== payload.Date && l.ID !== payload.ID);
+  // 4. Remove all residue rows for that date and store the single merged row
+  state.logs = state.logs.filter(l => cleanDateStr(l.Date) !== targetDate && l.ID !== mergedEntry.ID);
   state.logs.unshift(mergedEntry);
 
-  state.logs.sort((a, b) => String(b.Date).localeCompare(String(a.Date)));
+  state.logs.sort((a, b) => cleanDateStr(b.Date).localeCompare(cleanDateStr(a.Date)));
   localStorage.setItem('bt_logs', JSON.stringify(state.logs));
 
   renderAll();
@@ -539,6 +547,7 @@ async function commitPayload(payload) {
     setStatus('Saved Locally');
   }
 }
+
 
 async function displayCacheName() {
   const el = document.getElementById('cacheVersionDisplay');
