@@ -1,6 +1,7 @@
 const chartScript = document.createElement('script');
-chartScript.src = 'https://cloudflare.com';
+chartScript.src = ['https://jsdelivr.net', 'npm', 'chart.js@4.4.4', 'dist', 'chart.umd.min.js'].join('/');
 document.head.appendChild(chartScript);
+
 
 let state = {
   logs: JSON.parse(localStorage.getItem('bt_logs') || '[]'),
