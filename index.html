@@ -542,6 +542,16 @@
         <div class="section-heading" style="margin-top:0;">Backup &amp; Recovery</div>
         <button class="btn-secondary" onclick="exportCSV()">Download CSV Backup</button>
       </div>
+
+      <div class="panel-card">
+        <div class="section-heading" style="margin-top:0;">App Info &amp; Cache</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.9rem; margin-bottom:12px;">
+          <span style="color:var(--text-muted);">Active Cache Version:</span>
+          <strong id="cacheVersionDisplay" style="color:var(--accent-green);">Checking...</strong>
+        </div>
+        <button class="btn-secondary" onclick="forceClearCache()">Force Reload &amp; Clear Cache</button>
+      </div>
+
     </section>
   </div>
 

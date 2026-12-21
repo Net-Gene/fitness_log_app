@@ -20,6 +20,7 @@ let isSyncingRuler = false;
 document.addEventListener('DOMContentLoaded', () => {
   loadProfileInputs();
   buildWeightWheels();
+  displayCacheName();
   renderAll();
   if (state.apiUrl) {
     syncFromSheets();
@@ -42,6 +43,8 @@ function switchView(view) {
   });
   if (view === 'graph') renderGraph();
   if (view === 'history') renderHistory();
+  if (view === 'settings') displayCacheName();
+
 }
 
 function setStatus(msg) {
@@ -537,6 +540,40 @@ async function commitPayload(payload) {
   }
 }
 
+async function displayCacheName() {
+  const el = document.getElementById('cacheVersionDisplay');
+  if (!el) return;
+
+  // Ask the active Service Worker directly
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = e => {
+      el.textContent = e.data || 'Unknown';
+    };
+    navigator.serviceWorker.controller.postMessage('GET_CACHE_NAME', [channel.port2]);
+    return;
+  }
+
+  // Fallback: read directly from Cache Storage API
+  if ('caches' in window) {
+    const keys = await caches.keys();
+    el.textContent = keys.length ? keys[keys.length - 1] : 'No Cache (Live)';
+  } else {
+    el.textContent = 'Not Supported';
+  }
+}
+
+async function forceClearCache() {
+  if ('caches' in window) {
+    const keys = await caches.keys();
+    await Promise.all(keys.map(k => caches.delete(k)));
+  }
+  if ('serviceWorker' in navigator) {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map(r => r.unregister()));
+  }
+  window.location.reload(true);
+}
 
 function editFromHistory(id) {
   const entry = state.logs.find(l => l.ID === id);

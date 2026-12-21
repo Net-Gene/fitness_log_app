@@ -1,4 +1,4 @@
-const CACHE_NAME = 'myw-tracker-e079e88';
+const CACHE_NAME = 'myw-tracker-v3';
 const ASSETS = ['./', './index.html', './app.js', './manifest.json'];
 
 self.addEventListener('install', e => {
@@ -19,4 +19,10 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     caches.match(e.request).then(res => res || fetch(e.request))
   );
+});
+
+self.addEventListener('message', e => {
+  if (e.data === 'GET_CACHE_NAME' && e.ports && e.ports[0]) {
+    e.ports[0].postMessage(CACHE_NAME);
+  }
 });

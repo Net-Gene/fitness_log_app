@@ -1,4 +1,4 @@
-name: Auto-Update Service Worker Cache
+name: Deploy PWA to GitHub Pages
 
 on:
   push:
@@ -6,23 +6,39 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
-  update-cache-name:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Update CACHE_NAME in sw.js
+      - name: Prepare build and stamp CACHE_NAME
         run: |
+          mkdir -p _site
+          cp index.html app.js manifest.json sw.js _site/
           SHORT_SHA=$(git rev-parse --short HEAD)
-          sed -i "s/const CACHE_NAME = .*/const CACHE_NAME = 'myw-tracker-${SHORT_SHA}';/" sw.js
+          sed -i "s/const CACHE_NAME = .*/const CACHE_NAME = 'myw-tracker-${SHORT_SHA}';/" _site/sw.js
 
-      - name: Commit updated sw.js
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@https://github.com"
-          git add sw.js
-          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: bump cache to myw-tracker-$(git rev-parse --short HEAD) [skip ci]" && git push)
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '_site'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
