@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Body Tracker</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#13171f">
+  <link rel="stylesheet" href="https://jsdelivr.net">
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    body { padding-bottom: 4rem; }
+    nav.tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+    nav.tabs button { flex: 1; padding: 0.6rem; font-size: 0.9rem; }
+    .hidden { display: none !important; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .stat-card { background: var(--pico-card-background-color); padding: 1rem; border-radius: 8px; text-align: center; }
+    .stat-card h3 { margin: 0; font-size: 1.4rem; }
+    .stat-card small { opacity: 0.75; }
+    table { font-size: 0.85rem; }
+    .status-bar { font-size: 0.8rem; text-align: right; opacity: 0.7; margin-bottom: 0.5rem; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="status-bar" id="syncStatus">Ready</div>
+    
+    <nav class="tabs">
+      <button onclick="showTab('log')" id="tab-log">Log</button>
+      <button class="outline" onclick="showTab('trends')" id="tab-trends">Trends</button>
+      <button class="outline" onclick="showTab('history')" id="tab-history">History</button>
+      <button class="outline" onclick="showTab('settings')" id="tab-settings">⚙️</button>
+    </nav>
+
+    <!-- LOG TAB -->
+    <section id="view-log">
+      <article>
+        <header><strong id="formTitle">New Entry</strong></header>
+        <form id="entryForm">
+          <input type="hidden" id="entryId">
+          <label>Date <input type="date" id="entryDate" required></label>
+          <div id="dynamicFields" class="grid-2"></div>
+          <label>Notes <input type="text" id="entryNotes" placeholder="Optional notes..."></label>
+          <div class="grid-2">
+            <button type="submit" id="saveBtn">Save Entry</button>
+            <button type="button" class="secondary hidden" id="cancelEditBtn" onclick="resetForm()">Cancel</button>
+          </div>
+        </form>
+      </article>
+    </section>
+
+    <!-- TRENDS TAB -->
+    <section id="view-trends" class="hidden">
+      <label>Select Metric
+        <select id="chartMetricSelect" onchange="renderTrends()"></select>
+      </label>
+      <div class="grid-2" style="margin-bottom: 1rem;">
+        <div class="stat-card"><h3 id="avg7">-</h3><small>7-Day Avg</small></div>
+        <div class="stat-card"><h3 id="avg30">-</h3><small>30-Day Avg</small></div>
+      </div>
+      <article>
+        <canvas id="trendChart"></canvas>
+      </article>
+    </section>
+
+    <!-- HISTORY TAB -->
+    <section id="view-history" class="hidden">
+      <div style="overflow-x: auto;">
+        <table>
+          <thead><tr id="historyHead"></tr></thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SETTINGS TAB -->
+    <section id="view-settings" class="hidden">
+      <article>
+        <header><strong>Google Apps Script Connection</strong></header>
+        <label>Web App URL
+          <input type="password" id="apiUrlInput" placeholder="https://google.com...">
+        </label>
+        <button onclick="saveSettings()">Save & Sync Now</button>
+      </article>
+      <article>
+        <header><strong>Data Backup</strong></header>
+        <button class="secondary" onclick="exportCSV()">Download Local CSV Backup</button>
+      </article>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+  </script>
+</body>
+</html>
