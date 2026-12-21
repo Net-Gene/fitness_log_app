@@ -499,8 +499,14 @@ async function saveMeasEntry() {
    ============================================================ */
 function cleanDateStr(d) {
   if (!d) return '';
-  return String(d).trim().slice(0, 10);
+  const str = String(d).trim();
+  if (str.includes('T')) {
+    const dt = new Date(str);
+    if (!isNaN(dt)) return dt.toLocaleDateString('en-CA');
+  }
+  return str.slice(0, 10);
 }
+
 function toNum(val) {
   if (val === '' || val === null || val === undefined) return NaN;
   if (typeof val === 'number') return val;
