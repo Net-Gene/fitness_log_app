@@ -646,7 +646,7 @@ function renderHistory() {
     const tr = document.createElement('tr');
 
     const dateTd = document.createElement('td');
-    dateTd.textContent = row.Date || '-';
+    dateTd.textContent = cleanDateStr(row.Date) || '-';
     tr.appendChild(dateTd);
 
     metrics.forEach(m => {
